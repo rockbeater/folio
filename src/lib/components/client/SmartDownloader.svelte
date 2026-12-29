@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import { page } from '$app/state';
 	import { useI18n } from '$lib/i18n';
 	import { toast } from '$lib/toast.svelte';
@@ -32,7 +33,9 @@
 	});
 	const batchSize = $derived(normalizeDownloadPrefs(page.data.downloadPrefs).batch);
 
-	type Phase = 'idle' | 'working' | 'ready' | 'done';
+	// saving: the share sheet is open, or the phone is still putting the photos in the library
+	// (on iPhone that takes a while after the sheet closes, before the next part can start).
+	type Phase = 'idle' | 'working' | 'ready' | 'saving' | 'done';
 	let phase = $state<Phase>('idle');
 	let progress = $state({ done: 0, total: 0 });
 	let groups = $state<ManifestFile[][]>([]);
@@ -94,13 +97,18 @@
 
 	async function shareBatch() {
 		if (!prepared) return;
+		// No await before share(): it has to run straight after the tap.
+		phase = 'saving';
 		try {
 			if (!navigator.canShare({ files: prepared })) throw new Error('cannot share these files');
 			await navigator.share({ files: prepared });
 		} catch (err) {
 			// Closing the share sheet is not an error, and when the photo took too long to arrive the
 			// browser wants a new tap: either way the batch stays ready behind the button.
-			if ((err as Error).name === 'AbortError' || (err as Error).name === 'NotAllowedError') return;
+			if ((err as Error).name === 'AbortError' || (err as Error).name === 'NotAllowedError') {
+				phase = 'ready';
+				return;
+			}
 			return fail(err);
 		}
 		prepared = null;
@@ -190,14 +198,21 @@
 </script>
 
 <div class="smart">
-	{#if phase === 'working'}
-		<div class="progress" role="status">
+	{#if phase === 'working' || phase === 'saving'}
+		<!-- Moving bar while nothing can be counted yet: the first photo is on its way, or the phone is saving. -->
+		<div class="progress" class:waiting={phase === 'saving' || progress.done === 0}>
 			<span class="bar" style:width="{progress.total ? (progress.done / progress.total) * 100 : 0}%"></span>
 		</div>
-		<p class="hint">
+		<p class="hint" role="status">
+			<span class="spinner" aria-hidden="true"><LoaderCircle size={14} /></span>
 			{method === 'share' && groups.length > 1 ? `${t('client.dl.batch', { part: groupIndex + 1, total: groups.length })} · ` : ''}
-			{t(method === 'share' ? 'client.dl.preparing' : 'client.dl.saving', { done: progress.done, total: progress.total })}
+			{#if phase === 'saving'}
+				{groups.length > 1 || count > 1 ? t('client.dl.savingRange', { from: range.from, to: range.to }) : t('client.dl.savingPhoto')}
+			{:else}
+				{t(method === 'share' ? 'client.dl.preparing' : 'client.dl.saving', { done: progress.done, total: progress.total })}
+			{/if}
 		</p>
+		{#if phase === 'saving'}<p class="hint small">{t('client.dl.savingWait')}</p>{/if}
 	{:else if phase === 'ready'}
 		<button class="c-btn solid big" type="button" onclick={shareBatch}>
 			{groups.length > 1 || count > 1 ? t('client.dl.saveRange', { from: range.from, to: range.to }) : t('client.dl.savePhoto')}
@@ -253,6 +268,41 @@
 		height: 100%;
 		background: var(--color-text);
 		transition: width var(--dur-ui) var(--ease-out);
+	}
+
+	.waiting .bar {
+		width: 30% !important;
+		animation: slide 1.4s ease-in-out infinite;
+	}
+
+	.spinner {
+		display: inline-flex;
+		vertical-align: -2px;
+		margin-right: 4px;
+	}
+
+	.spinner :global(svg) {
+		animation: spin 0.9s linear infinite;
+	}
+
+	.small {
+		margin-top: calc(-1 * var(--space-2));
+		font-size: 0.8125rem;
+	}
+
+	@keyframes slide {
+		from {
+			transform: translateX(-100%);
+		}
+		to {
+			transform: translateX(340%);
+		}
+	}
+
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
 	}
 
 	.hint,
