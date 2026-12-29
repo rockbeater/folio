@@ -34,7 +34,7 @@ All settings are environment variables. With Docker Compose, put them in the `.e
 | `SCAN_INTERVAL_SECONDS` | `60` | How often the photo library is scanned for changes (in addition to the file watcher). |
 | `PROCESSING_CONCURRENCY` | `2` | Photos processed in parallel. Lower it on small NAS models. |
 | `UPLOAD_MAX_MB` | `500` | Largest single file accepted by browser uploads. |
-| `TRASH_RETENTION_DAYS` | `30` | Days before deleted photos and galleries are removed from `/photos/.trash`. |
+| `TRASH_RETENTION_DAYS` | `30` | Days before deleted photos and galleries are removed from `/photos/.trash`, counted from when they were deleted. |
 | `DOWNLOAD_PART_GB` | `4` | Large client downloads are split into ZIP files of at most this size. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM_EMAIL`, `SMTP_FROM_NAME` | – | Optional email settings. When `SMTP_HOST` is set, these win over the admin settings. `SMTP_SECURITY` is `starttls`, `tls` or `none`. |
 | `STRIPE_SIMULATOR` | `0` in Docker | `1` shows a simulated payment page when no Stripe key is set, so the whole order flow can be tried without Stripe. Never use it for real sales. |

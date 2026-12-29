@@ -83,14 +83,31 @@ export async function moveToTrash(target: string): Promise<void> {
 	await fs.rename(target, dest);
 }
 
-/** Permanently delete trash entries older than the retention period. */
-export async function purgeTrash(): Promise<void> {
+const TRASH_STAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z_/;
+
+/**
+ * When an entry was put in the trash. Not its modification time: moving keeps that, so a gallery
+ * last changed weeks ago would be deleted for good right away. The time is in the name
+ * (see moveToTrash); for anything else the inode change time is used, which a move does update.
+ */
+export function trashedAt(name: string, stat: { mtimeMs: number; ctimeMs: number }): number {
+	const m = TRASH_STAMP.exec(name);
+	if (m) {
+		const [, y, mo, d, h, mi, s, ms] = m.map(Number);
+		const time = Date.UTC(y, mo - 1, d, h, mi, s, ms);
+		if (Number.isFinite(time)) return time;
+	}
+	return Math.max(stat.mtimeMs, stat.ctimeMs);
+}
+
+/** Permanently delete trash entries that were deleted longer ago than the retention period. */
+export async function purgeTrash(now = Date.now()): Promise<void> {
 	const trash = path.join(config.photosDir, TRASH_FOLDER);
 	const entries = await fs.readdir(trash).catch(() => [] as string[]);
-	const cutoff = Date.now() - config.trashRetentionDays * 24 * 60 * 60 * 1000;
+	const cutoff = now - config.trashRetentionDays * 24 * 60 * 60 * 1000;
 	for (const name of entries) {
 		const full = path.join(trash, name);
 		const stat = await fs.lstat(full).catch(() => null);
-		if (stat && stat.mtimeMs < cutoff) await fs.rm(full, { recursive: true, force: true });
+		if (stat && trashedAt(name, stat) < cutoff) await fs.rm(full, { recursive: true, force: true });
 	}
 }
